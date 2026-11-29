@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Waywall-blucgim</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header>
+      <p class="eyebrow">WAYWALL · BLUCGIM</p>
+      <h1>Soạn câu hỏi một lần</h1>
+      <p>Dán bảng câu hỏi, kiểm tra rồi xuất file cho từng nền tảng.</p>
+    </header>
+
+    <section class="card">
+      <h2>📥 Dán câu hỏi</h2>
+      <p class="hint">Mỗi dòng: <code>mc | câu hỏi | đúng | sai 1 | sai 2 | sai 3</code> hoặc <code>fitb | câu hỏi | đúng | cách trả lời khác</code>. Khi dán, mỗi phần nằm ở một cột.</p>
+      <textarea id="paste-input" rows="7" placeholder="mc[TAB]How are you?[TAB]I'm fine[TAB]I'm 8[TAB]I can eat[TAB]I like apples"></textarea>
+      <div class="actions">
+        <button id="import-button" type="button">➕ Đưa vào bảng</button>
+        <button id="add-mc-button" class="secondary" type="button">➕ Thêm trắc nghiệm</button>
+        <button id="add-fitb-button" class="secondary" type="button">➕ Thêm điền khuyết</button>
+      </div>
+      <p id="import-status" class="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading">
+        <h2>✏️ Bảng câu hỏi</h2>
+        <span id="question-count" class="count">0 câu</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Loại</th><th>Câu hỏi</th><th>Đáp án đúng</th><th>Sai 1 / Cách khác 1</th><th>Sai 2 / Cách khác 2</th><th>Sai 3 / Cách khác 3</th><th>Kiểm tra</th><th></th></tr></thead>
+          <tbody id="question-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

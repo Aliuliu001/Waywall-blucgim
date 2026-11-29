@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/model.js && node --check src/validation.js"
+    "check": "node --check src/model.js && node --check src/validation.js && node --check src/paste-import.js && node --check src/app.js"
   }
 }
