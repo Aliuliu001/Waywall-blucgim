@@ -27,6 +27,17 @@
     </section>
 
     <section class="card">
+      <h2>📤 Xuất bài</h2>
+      <p class="hint">Blooket và Gimkit chỉ nhận trắc nghiệm. Wordwall xuất khối text đúng dấu <code>AA.</code> cho đáp án đúng.</p>
+      <div class="actions">
+        <button id="export-blooket" type="button">📥 Tải CSV Blooket</button>
+        <button id="export-gimkit" type="button">📥 Tải CSV Gimkit</button>
+        <button id="copy-wordwall" class="secondary" type="button">📋 Sao chép Wordwall</button>
+      </div>
+      <p id="export-status" class="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
       <div class="section-heading">
         <h2>✏️ Bảng câu hỏi</h2>
         <span id="question-count" class="count">0 câu</span>

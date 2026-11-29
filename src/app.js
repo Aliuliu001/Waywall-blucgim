@@ -1,6 +1,7 @@
 import { createQuestion } from './model.js';
 import { parseQuestionPaste } from './paste-import.js';
 import { validateQuestion } from './validation.js';
+import { toBlooketCsv, toGimkitCsv, toWordwallText } from './exporters.js';
 
 const state = { questions: [] };
 const fields = [
@@ -14,6 +15,24 @@ const fields = [
 const table = document.querySelector('#question-table');
 const count = document.querySelector('#question-count');
 const status = document.querySelector('#import-status');
+const exportStatus = document.querySelector('#export-status');
+
+function download(filename, text, type = 'text/csv;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function runExport(action) {
+  try {
+    await action();
+  } catch (error) {
+    exportStatus.textContent = `Chưa thể xuất: ${error.message}`;
+  }
+}
 
 function updateQuestion(row, key, value) {
   if (key === 'extra0' || key === 'extra1' || key === 'extra2') {
@@ -109,5 +128,17 @@ document.querySelector('#import-button').addEventListener('click', () => {
 });
 document.querySelector('#add-mc-button').addEventListener('click', () => addQuestion('mc'));
 document.querySelector('#add-fitb-button').addEventListener('click', () => addQuestion('fitb'));
+document.querySelector('#export-blooket').addEventListener('click', () => runExport(() => {
+  download('blooket-questions.csv', toBlooketCsv(state.questions));
+  exportStatus.textContent = 'Đã tải CSV Blooket.';
+}));
+document.querySelector('#export-gimkit').addEventListener('click', () => runExport(() => {
+  download('gimkit-questions.csv', toGimkitCsv(state.questions));
+  exportStatus.textContent = 'Đã tải CSV Gimkit.';
+}));
+document.querySelector('#copy-wordwall').addEventListener('click', () => runExport(async () => {
+  await navigator.clipboard.writeText(toWordwallText(state.questions));
+  exportStatus.textContent = 'Đã sao chép bài Wordwall.';
+}));
 
 render();
