@@ -2,6 +2,7 @@ import { createQuestion } from './model.js';
 import { parseQuestionPaste } from './paste-import.js';
 import { validateQuestion } from './validation.js';
 import { toBlooketCsv, toGimkitCsv, toWordwallText } from './exporters.js';
+import { makeWaygroundWorkbook } from './wayground-xlsx.js';
 
 const state = { questions: [] };
 const fields = [
@@ -135,6 +136,11 @@ document.querySelector('#export-blooket').addEventListener('click', () => runExp
 document.querySelector('#export-gimkit').addEventListener('click', () => runExport(() => {
   download('gimkit-questions.csv', toGimkitCsv(state.questions));
   exportStatus.textContent = 'Đã tải CSV Gimkit.';
+}));
+document.querySelector('#export-wayground').addEventListener('click', () => runExport(() => {
+  if (!window.XLSX) throw new Error('Thư viện xuất Excel chưa tải xong. Vui lòng thử lại.');
+  window.XLSX.writeFile(makeWaygroundWorkbook(state.questions, window.XLSX), 'wayground-questions.xlsx');
+  exportStatus.textContent = 'Đã tải Excel Wayground.';
 }));
 document.querySelector('#copy-wordwall').addEventListener('click', () => runExport(async () => {
   await navigator.clipboard.writeText(toWordwallText(state.questions));
