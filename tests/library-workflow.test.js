@@ -9,7 +9,10 @@ import {
   previewBackupMerge,
   restoreBackupMerge,
   deleteLibraryRecord,
+  deleteLibraryRecords,
   undoDelete,
+  selectionState,
+  toggleScopeSelection,
 } from '../src/library-store.js';
 
 test('library import accepts Vietnamese and common English header aliases including STT', () => {
@@ -50,4 +53,24 @@ test('delete produces a persisted undo payload that restores the exact record', 
   assert.deepEqual(deleted.library.map((row) => row.id), ['dog-1']);
   assert.equal(deleted.undo.record.english, 'duck');
   assert.deepEqual(undoDelete(deleted.library, deleted.undo).map((row) => row.id), ['duck-1', 'dog-1']);
+});
+
+test('header selection chooses or clears only the filtered scope and exposes partial state', () => {
+  const selected = new Set(['hidden']);
+  const scope = ['a', 'b'];
+  assert.equal(selectionState(selected, scope), 'none');
+  const all = toggleScopeSelection(selected, scope);
+  assert.deepEqual([...all].sort(), ['a', 'b', 'hidden']);
+  assert.equal(selectionState(all, scope), 'all');
+  const partial = new Set(['a', 'hidden']);
+  assert.equal(selectionState(partial, scope), 'partial');
+  assert.deepEqual([...toggleScopeSelection(partial, scope)].sort(), ['a', 'b', 'hidden']);
+  assert.deepEqual([...toggleScopeSelection(all, scope)], ['hidden']);
+});
+
+test('range deletion freezes checked IDs and undo restores their original positions', () => {
+  const library = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, english: id }));
+  const result = deleteLibraryRecords(library, ['b', 'd']);
+  assert.deepEqual(result.library.map((row) => row.id), ['a', 'c', 'e']);
+  assert.deepEqual(undoDelete(result.library, result.undo).map((row) => row.id), ['a', 'b', 'c', 'd', 'e']);
 });
