@@ -1,138 +1,32 @@
 import { matchWordList, chooseMatch, rowsFromEnglishPaste } from './library-match.js';
 import { readyRowsToWaygroundQuestions, rowsToUrlTable } from './vocabulary-output.js';
 import { makeWaygroundWorkbook } from './wayground-xlsx.js';
-
-const STORAGE = { library: 'waywall-library-v1', session: 'waywall-output-session-v1' };
-const state = { library: load(STORAGE.library, []), rows: load(STORAGE.session, []), activeTab: 'output' };
-
-const $ = (selector) => document.querySelector(selector);
-const outputStatus = $('#output-status');
-const resultTable = $('#result-table');
-const libraryTable = $('#library-table');
-
-function load(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+import { blankDraftRow, normalizeDraftRows, rowsFromImportedObjects, parseDraftPaste, mergeLibraryRecords, createBackup, previewBackupMerge, restoreBackupMerge, deleteLibraryRecord, deleteLibraryRecords, undoDelete } from './library-store.js';
+import { createCanvaBatch, previewCanvaZip, buildRenamedZipEntries } from './canva-zip.js';
+const STORAGE={library:'waywall-library-v1',session:'waywall-output-session-v1',undo:'waywall-library-undo-v1',manifest:'waywall-canva-manifest-v1',latest:'waywall-library-latest-v1',draft:'waywall-library-draft-v1'};
+const state={library:load(STORAGE.library,[]),rows:load(STORAGE.session,[]),undo:load(STORAGE.undo,null),manifest:load(STORAGE.manifest,null),latestImportIds:load(STORAGE.latest,[]),draft:load(STORAGE.draft,[]),selected:new Set(),zip:null,activeTab:'output',libraryView:'latest',deletePreview:null};
+const $=(s)=>document.querySelector(s); const text=(v)=>String(v??'').trim(); const id=()=>`word_${Date.now()}_${Math.random().toString(36).slice(2,8)}`; function load(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}} function save(){for(const [k,v] of Object.entries({[STORAGE.library]:state.library,[STORAGE.session]:state.rows,[STORAGE.undo]:state.undo,[STORAGE.manifest]:state.manifest,[STORAGE.latest]:state.latestImportIds,[STORAGE.draft]:state.draft}))localStorage.setItem(k,JSON.stringify(v));}
+function download(n,c,t='text/plain;charset=utf-8'){const u=URL.createObjectURL(new Blob([c],{type:t})),a=document.createElement('a');a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)} function cell(v){const td=document.createElement('td');v instanceof Node?td.append(v):td.textContent=v;return td} function setTab(n){state.activeTab=n;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id===`panel-${n}`));}
+function statusLabel(s){return({ready:'✅ Đủ dữ liệu',choose:'🟡 Chọn nghĩa','missing-word':'🔴 Chưa có trong kho','missing-image':'🟠 Thiếu/nghĩa hoặc URL ảnh không hợp lệ','missing-meaning':'🟠 Chưa có nghĩa'})[s]??s} function rematch(){const old=state.rows;state.rows=matchWordList(old.map((r,i)=>({sourceIndex:r.sourceIndex??i+1,english:r.english})),state.library).map((r,i)=>r.status==='choose'&&old[i]?.selectedId?chooseMatch(r,old[i].selectedId):r);save();renderResults();renderMissing()}
+function renderResults(){const body=$('#result-table');body.replaceChildren();state.rows.forEach((r,i)=>{const tr=document.createElement('tr'),meaning=document.createElement('td');if(r.status==='choose'){const s=document.createElement('select');s.append(new Option('— Chọn nghĩa/ảnh —',''));r.choices.forEach(c=>s.append(new Option(`${c.vietnamese||'(chưa có nghĩa)'}${c.ipa?` · ${c.ipa}`:''}`,c.id)));s.value=r.selectedId||'';s.onchange=()=>{state.rows[i]=chooseMatch(r,s.value);save();renderResults();renderMissing()};meaning.append(s)}else meaning.textContent=r.vietnamese||'—';tr.append(cell(r.sourceIndex),cell(r.english),cell(r.ipa||'—'),meaning,cell(r.imageUrl||'—'),cell(statusLabel(r.status)));body.append(tr)});$('#result-count').textContent=`${state.rows.length} dòng`;$('#result-summary').textContent=state.rows.length?`Đủ: ${state.rows.filter(r=>r.status==='ready').length}; chưa đủ: ${state.rows.filter(r=>r.status!=='ready').length}.`:'Chưa có danh sách cần tra.'}
+function renderMissing(){const box=$('#missing-list');box.replaceChildren();const missing=state.rows.filter(r=>r.status!=='ready'&&r.status!=='choose');if(!missing.length){box.textContent='✅ Bản nháp đang làm đã đủ nghĩa và ảnh.';return}missing.forEach(r=>{const card=document.createElement('div');card.className='missing-card';card.append(cell(`${r.english} — ${statusLabel(r.status)}`));const inp={};[['IPA (không bắt buộc)','ipa'],['Nghĩa tiếng Việt','vietnamese'],['URL ảnh http(s)','imageUrl']].forEach(([p,k])=>{const x=document.createElement('input');x.placeholder=p;x.value=r[k]||'';inp[k]=x;card.append(x)});const b=document.createElement('button');b.textContent='💾 Lưu';b.onclick=()=>{state.library=mergeLibraryRecords(state.library,[{english:r.english,ipa:text(inp.ipa.value),vietnamese:text(inp.vietnamese.value),imageUrl:text(inp.imageUrl.value)}],id).library;rematch();renderLibrary()};card.append(b);box.append(card)})}
+function draftRows(){return state.draft.length?state.draft:[blankDraftRow()]} function renderDraft(){const b=$('#import-draft-table');b.replaceChildren();draftRows().forEach((row,index)=>{const tr=document.createElement('tr');['stt','english','ipa','vietnamese','imageUrl'].forEach(k=>{const x=document.createElement('input');x.value=row[k]||'';x.oninput=()=>{state.draft[index]??=blankDraftRow();state.draft[index][k]=x.value;save()};tr.append(cell(x))});const rm=document.createElement('button');rm.className='danger';rm.textContent='🗑️';rm.onclick=()=>{state.draft.splice(index,1);save();renderDraft()};tr.append(cell(rm));b.append(tr)});$('#draft-count').textContent=`${normalizeDraftRows(state.draft).length} dòng hợp lệ`}
+function libraryScope(){const ids=state.libraryView==='latest'?state.latestImportIds:state.library.map(r=>r.id);const needle=text($('#library-search').value).toLowerCase();return ids.map(i=>state.library.find(r=>r.id===i)).filter(Boolean).filter(r=>!needle||`${r.english} ${r.vietnamese}`.toLowerCase().includes(needle))} function renderLibrary(){state.latestImportIds=state.latestImportIds.filter(i=>state.library.some(r=>r.id===i));const rows=libraryScope(),body=$('#library-table');body.replaceChildren();rows.forEach(entry=>{const tr=document.createElement('tr');const check=document.createElement('input');check.type='checkbox';check.checked=state.selected.has(entry.id);check.onchange=()=>{check.checked?state.selected.add(entry.id):state.selected.delete(entry.id);renderLibrary()};tr.append(cell(check),cell(state.library.indexOf(entry)+1));['english','ipa','vietnamese','imageUrl'].forEach(k=>{const x=document.createElement('input');x.value=entry[k]||'';x.onchange=()=>{entry[k]=text(x.value);save();rematch();renderLibrary()};tr.append(cell(x))});const del=document.createElement('button');del.className='danger';del.textContent='🗑️';del.onclick=()=>openDeletePreview([entry.id]);tr.append(cell(del));body.append(tr)});$('#library-count').textContent=`${rows.length}/${state.libraryView==='latest'?state.latestImportIds.length:state.library.length} từ`;$('#select-all').checked=rows.length>0&&rows.every(r=>state.selected.has(r.id));document.querySelectorAll('.subtab').forEach(b=>b.classList.toggle('active',b.dataset.libraryView===state.libraryView));save()}
+function openDeletePreview(ids) { state.deletePreview = [...new Set(ids)].map((id) => state.library.find((row) => row.id === id)).filter(Boolean); renderDeletePreview(); }
+function renderDeletePreview() {
+  const box = $('#delete-preview'); box.replaceChildren();
+  if (!state.deletePreview?.length) { box.textContent = 'Chọn chế độ xóa và xem trước trước khi xác nhận.'; return; }
+  const label = document.createElement('p'); label.textContent = `Đã cố định ${state.deletePreview.length} ứng viên. Bỏ chọn mục không muốn xóa:`; box.append(label);
+  state.deletePreview.forEach((row) => { const label = document.createElement('label'); const check = document.createElement('input'); check.type = 'checkbox'; check.checked = true; check.dataset.id = row.id; label.append(check, ` ${state.library.indexOf(row) + 1}. ${row.english} — ${row.vietnamese}`); box.append(label, document.createElement('br')); });
+  const confirmDelete = document.createElement('button'); confirmDelete.className = 'danger';
+  const updateCount = () => { const count = box.querySelectorAll('input:checked').length; confirmDelete.textContent = `Xác nhận xóa ${count} mục`; confirmDelete.disabled = count === 0; };
+  box.addEventListener('change', updateCount); updateCount();
+  confirmDelete.onclick = () => { const ids = [...box.querySelectorAll('input:checked')].map((input) => input.dataset.id); if (!ids.length) return; const deleted = deleteLibraryRecords(state.library, ids); state.library = deleted.library; state.undo = deleted.undo; state.latestImportIds = state.latestImportIds.filter((id) => !ids.includes(id)); ids.forEach((id) => state.selected.delete(id)); state.deletePreview = null; save(); rematch(); renderLibrary(); renderDeletePreview(); $('#library-status').textContent = `Đã xóa ${ids.length} mục. Có thể hoàn tác lần xóa gần nhất.`; };
+  box.append(confirmDelete);
 }
-function save() {
-  localStorage.setItem(STORAGE.library, JSON.stringify(state.library));
-  localStorage.setItem(STORAGE.session, JSON.stringify(state.rows));
-}
-function text(value) { return String(value ?? '').trim(); }
-function id() { return `word_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; }
-function download(filename, content, type = 'text/plain;charset=utf-8') {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
-}
-function setTab(name) {
-  state.activeTab = name;
-  document.querySelectorAll('.tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === name));
-  document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `panel-${name}`));
-}
-function statusLabel(status) {
-  return ({ ready: '✅ Đủ dữ liệu', choose: '🟡 Chọn nghĩa', 'missing-word': '🔴 Chưa có trong kho', 'missing-image': '🟠 Chưa có ảnh' })[status] ?? status;
-}
-function imgOrDash(url) {
-  if (!url) return '—';
-  const image = document.createElement('img'); image.src = url; image.alt = 'Ảnh từ'; image.className = 'thumb';
-  image.onerror = () => { image.replaceWith(document.createTextNode('⚠️ URL ảnh không mở được')); };
-  return image;
-}
-function createCell(value) { const cell = document.createElement('td'); if (value instanceof Node) cell.append(value); else cell.textContent = value; return cell; }
-function rematchSession() {
-  const source = state.rows.map((row, index) => ({ sourceIndex: row.sourceIndex ?? index + 1, english: row.english }));
-  const rechecked = matchWordList(source, state.library);
-  state.rows = rechecked.map((row, index) => {
-    const previous = state.rows[index];
-    if (row.status === 'choose' && previous?.selectedId) return chooseMatch(row, previous.selectedId);
-    return row;
-  });
-  save(); renderResults(); renderMissing();
-}
-function renderResults() {
-  resultTable.replaceChildren();
-  const counts = { ready: 0, choose: 0, missing: 0 };
-  state.rows.forEach((row, rowIndex) => {
-    if (row.status === 'ready') counts.ready += 1;
-    if (row.status === 'choose') counts.choose += 1;
-    if (row.status === 'missing-word' || row.status === 'missing-image') counts.missing += 1;
-    const tr = document.createElement('tr');
-    tr.append(createCell(row.english), createCell(row.ipa || '—'));
-    const meaning = document.createElement('td');
-    if (row.status === 'choose') {
-      const select = document.createElement('select');
-      select.append(new Option('— Chọn nghĩa/ảnh —', ''));
-      row.choices.forEach((choice) => select.append(new Option(`${choice.vietnamese || '(chưa có nghĩa)'}${choice.ipa ? ` · ${choice.ipa}` : ''}`, choice.id)));
-      select.addEventListener('change', () => { state.rows[rowIndex] = chooseMatch(row, select.value); save(); renderResults(); renderMissing(); });
-      meaning.append(select);
-    } else meaning.textContent = row.vietnamese || '—';
-    tr.append(meaning, createCell(imgOrDash(row.imageUrl)), createCell(row.imageUrl || '—'), createCell(statusLabel(row.status)));
-    resultTable.append(tr);
-  });
-  $('#result-count').textContent = `${state.rows.length} dòng`;
-  $('#result-summary').textContent = state.rows.length ? `Đủ: ${counts.ready} · Cần chọn nghĩa: ${counts.choose} · Thiếu từ/ảnh: ${counts.missing}. Không dòng nào bị tự bỏ khỏi danh sách.` : 'Chưa có danh sách cần tra.';
-}
-function renderMissing() {
-  const box = $('#missing-list'); box.replaceChildren();
-  const missing = state.rows.filter((row) => row.status === 'missing-word' || row.status === 'missing-image');
-  if (!missing.length) { box.textContent = '✅ Bài đang làm đã đủ nghĩa và ảnh.'; return; }
-  missing.forEach((row) => {
-    const card = document.createElement('div'); card.className = 'missing-card';
-    const heading = document.createElement('strong'); heading.textContent = `${row.english} — ${statusLabel(row.status)}`; card.append(heading);
-    const fields = [['IPA (không bắt buộc)', row.ipa, 'ipa'], ['Nghĩa tiếng Việt', row.vietnamese, 'vietnamese'], ['URL ảnh công khai', row.imageUrl, 'imageUrl']];
-    const inputs = {};
-    fields.forEach(([label, value, key]) => { const input = document.createElement('input'); input.placeholder = label; input.value = value || ''; inputs[key] = input; card.append(input); });
-    const button = document.createElement('button'); button.textContent = '💾 Lưu vào thư viện'; button.type = 'button';
-    button.addEventListener('click', () => {
-      if (!text(inputs.vietnamese.value)) { outputStatus.textContent = `Cần điền nghĩa tiếng Việt cho “${row.english}”.`; return; }
-      const item = { id: row.selectedId || id(), english: row.english, ipa: text(inputs.ipa.value), vietnamese: text(inputs.vietnamese.value), imageUrl: text(inputs.imageUrl.value) };
-      const existing = state.library.findIndex((entry) => entry.id === item.id || (entry.english.toLowerCase() === item.english.toLowerCase() && entry.vietnamese.toLowerCase() === item.vietnamese.toLowerCase()));
-      if (existing >= 0) state.library[existing] = item; else state.library.push(item);
-      rematchSession(); renderLibrary(); outputStatus.textContent = `Đã lưu “${item.english}” và ráp lại bài đang làm.`;
-    });
-    card.append(button); box.append(card);
-  });
-}
-function renderLibrary() {
-  libraryTable.replaceChildren();
-  const needle = text($('#library-search').value).toLowerCase();
-  const items = state.library.filter((entry) => !needle || `${entry.english} ${entry.vietnamese}`.toLowerCase().includes(needle));
-  items.forEach((entry) => {
-    const tr = document.createElement('tr');
-    const inputCell = (key) => { const cell = document.createElement('td'); const input = document.createElement('input'); input.value = entry[key] || ''; input.addEventListener('change', () => { entry[key] = text(input.value); save(); rematchSession(); }); cell.append(input); return cell; };
-    tr.append(inputCell('english'), inputCell('ipa'), inputCell('vietnamese'), inputCell('imageUrl'));
-    const actions = document.createElement('td'); const remove = document.createElement('button'); remove.className = 'danger'; remove.textContent = '🗑️'; remove.title = 'Xóa từ này'; remove.addEventListener('click', () => { state.library = state.library.filter((item) => item.id !== entry.id); rematchSession(); renderLibrary(); }); actions.append(remove); tr.append(actions); libraryTable.append(tr);
-  });
-  $('#library-count').textContent = `${state.library.length} từ`;
-}
-function rowsFromLibraryPaste(value) {
-  return String(value).split(/\r?\n/).map((line) => line.split('\t').map(text)).filter((cells) => cells.some(Boolean)).map(([english, ipa = '', vietnamese = '', imageUrl = '']) => ({ id: id(), english, ipa, vietnamese, imageUrl })).filter((entry) => entry.english);
-}
-function mergeLibrary(items) {
-  let added = 0; let updated = 0;
-  items.forEach((item) => {
-    const existing = state.library.findIndex((entry) => entry.english.toLowerCase() === item.english.toLowerCase() && entry.vietnamese.toLowerCase() === item.vietnamese.toLowerCase());
-    if (existing >= 0) { state.library[existing] = { ...state.library[existing], ...item, id: state.library[existing].id }; updated += 1; } else { state.library.push(item); added += 1; }
-  });
-  rematchSession(); renderLibrary(); return { added, updated };
-}
-function readExcel(file, callback) {
-  if (!window.XLSX) throw new Error('Thư viện Excel chưa tải xong. Vui lòng thử lại.');
-  const reader = new FileReader(); reader.onload = () => {
-    const book = window.XLSX.read(reader.result, { type: 'array' }); const sheet = book.Sheets[book.SheetNames[0]];
-    callback(window.XLSX.utils.sheet_to_json(sheet, { defval: '' }));
-  }; reader.readAsArrayBuffer(file);
-}
-function headerValue(row, candidates) { const key = Object.keys(row).find((item) => candidates.includes(item.trim().toLowerCase())); return key ? row[key] : ''; }
-
-$('.tabs').addEventListener('click', (event) => { const button = event.target.closest('.tab'); if (button) setTab(button.dataset.tab); });
-$('#match-paste').addEventListener('click', () => { const rows = rowsFromEnglishPaste($('#word-paste').value); state.rows = matchWordList(rows, state.library); save(); renderResults(); renderMissing(); outputStatus.textContent = rows.length ? `Đã tra ${rows.length} dòng, giữ nguyên thứ tự và dòng lặp.` : 'Chưa có dòng nào để tra.'; });
-$('#word-excel').addEventListener('change', (event) => { const file = event.target.files[0]; if (!file) return; readExcel(file, (data) => { const rows = data.map((row, index) => ({ sourceIndex: index + 1, english: text(headerValue(row, ['english', 'english word', 'word'])) })).filter((row) => row.english); state.rows = matchWordList(rows, state.library); save(); renderResults(); renderMissing(); outputStatus.textContent = `Đã đọc ${rows.length} dòng từ Excel.`; }); });
-$('#add-missing').addEventListener('click', () => { setTab('add'); renderMissing(); });
-$('#export-ready').addEventListener('click', () => { const incomplete = state.rows.filter((row) => row.status !== 'ready'); if (incomplete.length) { $('#export-status').textContent = `Chưa tải toàn bộ: còn ${incomplete.length}/${state.rows.length} dòng cần xử lý. Trang không tự bỏ dòng thiếu.`; return; } if (!state.rows.length) { $('#export-status').textContent = 'Chưa có danh sách để xuất.'; return; } window.XLSX.writeFile(makeWaygroundWorkbook(readyRowsToWaygroundQuestions(state.rows), window.XLSX), 'wayground-vocabulary.xlsx'); $('#export-status').textContent = `Đã tải Excel Wayground đủ ${state.rows.length} dòng.`; });
-$('#copy-url-table').addEventListener('click', async () => { if (!state.rows.length) return; await navigator.clipboard.writeText(rowsToUrlTable(state.rows)); $('#export-status').textContent = 'Đã sao chép bảng gồm URL và trạng thái.'; });
-$('#import-library').addEventListener('click', () => { const { added, updated } = mergeLibrary(rowsFromLibraryPaste($('#library-paste').value)); $('#library-status').textContent = `Đã nạp: ${added} từ mới, cập nhật ${updated} từ trùng.`; });
-$('#library-excel').addEventListener('change', (event) => { const file = event.target.files[0]; if (!file) return; readExcel(file, (data) => { const items = data.map((row) => ({ id: id(), english: text(headerValue(row, ['english', 'english word', 'word'])), ipa: text(headerValue(row, ['ipa'])), vietnamese: text(headerValue(row, ['vietnamese', 'vietnamese meaning', 'meaning'])), imageUrl: text(headerValue(row, ['image url', 'url', 'image'])) })).filter((item) => item.english); const { added, updated } = mergeLibrary(items); $('#library-status').textContent = `Đã nạp Excel: ${added} từ mới, cập nhật ${updated} từ.`; }); });
-$('#download-library').addEventListener('click', () => download('waywall-library-backup.json', JSON.stringify(state.library, null, 2), 'application/json'));
-$('#library-search').addEventListener('input', renderLibrary);
-
-renderResults(); renderMissing(); renderLibrary();
+function readExcel(file,done){if(!window.XLSX)throw Error('Thư viện Excel chưa tải xong.');const r=new FileReader();r.onload=()=>{const b=window.XLSX.read(r.result,{type:'array'});done(window.XLSX.utils.sheet_to_json(b.Sheets[b.SheetNames[0]],{defval:''}))};r.readAsArrayBuffer(file)} function rowsFromPaste(v){return parseDraftPaste(v)}
+function renderCanva(){const box=$('#canva-preview');box.replaceChildren();if(!state.manifest){box.textContent='Chưa tạo manifest Canva.';return}box.append(cell(`Đợt ${state.manifest.batchId}: ${state.manifest.items.length} mục; thứ tự/ID đã được cố định.`));if(state.zip)box.append(cell(state.zip.errors.length?`⛔ ${state.zip.errors.join(' · ')}`:'✅ ZIP hợp lệ.'))}
+$('#match-paste').onclick=()=>{state.rows=matchWordList(rowsFromEnglishPaste($('#word-paste').value),state.library);save();renderResults();renderMissing()};$('#word-excel').onchange=e=>{const f=e.target.files[0];if(f)readExcel(f,d=>{state.rows=matchWordList(rowsFromImportedObjects(d).map((r,i)=>({sourceIndex:r.stt||i+1,english:r.english})),state.library);save();renderResults();renderMissing()})};$('#add-missing').onclick=()=>{setTab('add');renderMissing()};$('#export-ready').onclick=()=>{const bad=state.rows.filter(r=>r.status!=='ready');if(bad.length||!state.rows.length){$('#export-status').textContent=`Còn ${bad.length}/${state.rows.length} dòng chưa đủ; không tự bỏ dòng.`;return}window.XLSX.writeFile(makeWaygroundWorkbook(readyRowsToWaygroundQuestions(state.rows),window.XLSX),'wayground-vocabulary.xlsx')};$('#copy-url-table').onclick=async()=>navigator.clipboard.writeText(rowsToUrlTable(state.rows));
+$('#add-draft-row').onclick=()=>{state.draft.push(blankDraftRow());save();renderDraft()};$('#import-library').onclick=()=>{const rows=normalizeDraftRows(state.draft);if(!rows.length){$('#library-status').textContent='Bản nháp chưa có English hợp lệ.';return}const m=mergeLibraryRecords(state.library,rows,id);state.library=m.library;state.latestImportIds=m.latestImportIds;state.draft=[];state.libraryView='latest';save();rematch();renderDraft();renderLibrary();$('#library-status').textContent=`Đã nạp ${m.added} mới, cập nhật ${m.updated}; mở tab vừa nạp.`};$('#library-paste').oninput=()=>{state.draft=rowsFromPaste($('#library-paste').value);save();renderDraft()};$('#library-excel').onchange=e=>{const f=e.target.files[0];if(f)readExcel(f,d=>{state.draft=rowsFromImportedObjects(d);save();renderDraft();$('#library-status').textContent=`Đã đưa ${state.draft.length} dòng Excel vào bản nháp; chưa nạp vào kho.`})};$('#download-library').onclick=()=>download('waywall-library-backup.json',JSON.stringify(createBackup(state.library,state.rows,{latestImportIds:state.latestImportIds,draft:state.draft,manifest:state.manifest}),null,2),'application/json');$('#restore-library').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const p=previewBackupMerge(state.library,r.result);$('#backup-preview').innerHTML=`Thêm ${p.added}, cập nhật ${p.updated}. <button id="confirm-restore">Xác nhận khôi phục</button>`;$('#confirm-restore').onclick=()=>{const x=restoreBackupMerge(state.library,p.backup,id);state.library=x.library;state.rows=x.session.length?x.session:state.rows;state.latestImportIds=p.backup.latestImportIds;state.draft=x.draft;state.manifest=x.manifest;save();rematch();renderDraft();renderLibrary();renderCanva()}}catch(err){$('#backup-preview').textContent=err.message}};r.readAsText(f)};
+$('#library-search').oninput=renderLibrary;$('.subtabs').onclick=e=>{const b=e.target.closest('.subtab');if(b){state.libraryView=b.dataset.libraryView;renderLibrary()}};$('#select-all').onchange=e=>{libraryScope().forEach(r=>e.target.checked?state.selected.add(r.id):state.selected.delete(r.id));renderLibrary()};$('#use-selected').onclick=()=>{const rows=state.library.filter(r=>state.selected.has(r.id));if(!rows.length)return;if(state.rows.length&&!confirm('Thay thế bài đang làm bằng các từ đã chọn?'))return;state.rows=matchWordList(rows.map((r,i)=>({sourceIndex:i+1,english:r.english})),state.library).map((r,i)=>r.status==='choose'?chooseMatch(r,rows[i].id):r);save();setTab('output');renderResults();renderMissing()};$('#undo-delete').onclick=()=>{if(!state.undo)return;state.library=undoDelete(state.library,state.undo);state.undo=null;save();rematch();renderLibrary();$('#library-status').textContent='Đã hoàn tác lần xóa gần nhất.'};$('#delete-mode').onchange=()=>{$('#delete-range').hidden=$('#delete-mode').value!=='range'};$('#preview-delete').onclick=()=>{const mode=$('#delete-mode').value;if(mode==='all')return openDeletePreview(state.library.map(r=>r.id));const a=Number($('#delete-from').value),b=Number($('#delete-to').value);if(!Number.isInteger(a)||!Number.isInteger(b)||a>b||a<1||b>state.library.length){$('#delete-preview').textContent='Khoảng STT không hợp lệ.';return}openDeletePreview(state.library.slice(a-1,b).map(r=>r.id))};
+$('#canva-source').onchange=()=>{};$('#create-canva-batch').onclick=()=>{const s=$('#canva-source').value;const ids=s==='latest'?state.latestImportIds:s==='selected'?[...state.selected]:state.rows.filter(r=>r.status!=='ready').map(r=>r.selectedId).filter(Boolean);state.manifest=createCanvaBatch(`CANVA-${new Date().toISOString().slice(0,10)}`,state.library,ids);state.zip=null;save();renderCanva()};$('#download-canva-manifest').onclick=()=>state.manifest&&download(`${state.manifest.batchId}-manifest.json`,JSON.stringify(state.manifest,null,2),'application/json');$('#canva-zip').onchange=e=>{const f=e.target.files[0];if(!f||!state.manifest)return;window.JSZip.loadAsync(f).then(z=>{const files=Object.values(z.files).filter(x=>!x.dir).map(x=>x.name);state.zip={...previewCanvaZip(state.manifest,files),archive:z};renderCanva()})};$('#download-renamed-zip').onclick=async()=>{if(!state.zip?.valid)return;const out=new window.JSZip();for(const e of buildRenamedZipEntries(state.zip.mapped))out.file(e.target,await state.zip.archive.file(e.source).async('uint8array'));download(`${state.manifest.batchId}-renamed.zip`,await out.generateAsync({type:'blob'}),'application/zip')};$('.tabs').onclick=e=>{const b=e.target.closest('.tab');if(b)setTab(b.dataset.tab)};renderResults();renderMissing();renderDraft();renderLibrary();renderDeletePreview();renderCanva();

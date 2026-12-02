@@ -10,6 +10,6 @@
 - [x] Keep the output session while missing words/images are added; resume matching without pasting the list again.
 - [x] Prevent silent drops: ambiguous meanings require selection; missing word/image blocks a complete export and is shown by row.
 - [x] Add local browser-library backup and editable library table.
-- [ ] Implement automatic Canva ZIP image renaming and a separate ZIP-renaming tool.
-- [ ] Verify a permanently hosted no-charge image store. Do not activate a card/billing/paid allowance without Ngọc’s explicit approval.
-- [ ] Connect that confirmed image store so Canva ZIP import can publish permanent image URLs automatically.
+- [x] Implement automatic Canva ZIP image renaming and a separate ZIP-renaming tool, with manifest mapping preview and filename validation.
+- [ ] BLOCKED — Verify a permanently hosted no-charge image store. Do not activate a card/billing/paid allowance without Ngọc’s explicit approval.
+- [ ] BLOCKED — Connect that confirmed image store so Canva ZIP import can publish permanent image URLs automatically. No upload/service/fee flow is implemented.
