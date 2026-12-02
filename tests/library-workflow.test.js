@@ -24,7 +24,7 @@ test('library import accepts Vietnamese and common English header aliases includ
     'Link ảnh': 'https://img.example/duck.png',
   }]);
   assert.equal(normalizeHeader('Số thứ tự'), 'stt');
-  assert.deepEqual(rows, [{ id: '', stt: '7', english: 'Duck', ipa: '/dʌk/', vietnamese: 'con vịt', imageUrl: 'https://img.example/duck.png' }]);
+  assert.deepEqual(rows, [{ stt: '7', english: 'Duck', vietnamese: 'con vịt', imageId: '', ipa: '/dʌk/', imageUrl: 'https://img.example/duck.png' }]);
 });
 
 test('merge preserves existing nonblank fields when an imported draft leaves them blank', () => {
@@ -32,7 +32,7 @@ test('merge preserves existing nonblank fields when an imported draft leaves the
   const { library, added, updated } = mergeLibraryRecords(original, [{ id: '', english: 'duck', ipa: '', vietnamese: 'con vịt', imageUrl: '' }]);
   assert.equal(added, 0);
   assert.equal(updated, 1);
-  assert.deepEqual(library, original);
+  assert.deepEqual(library, [{ ...original[0], imageId: '' }]);
 });
 
 test('backup preview reports additions and updates without mutating the live library, then restore merges', () => {

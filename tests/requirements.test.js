@@ -13,7 +13,7 @@ test('import draft retains editable five-column rows and valid rows do not merge
     { stt: '7', english: ' duck ', ipa: '/dʌk/', vietnamese: ' con vịt ', imageUrl: 'https://img.example/duck.png' },
     blankDraftRow(),
   ]);
-  assert.deepEqual(rows, [{ stt: '7', english: 'duck', ipa: '/dʌk/', vietnamese: 'con vịt', imageUrl: 'https://img.example/duck.png' }]);
+  assert.deepEqual(rows, [{ stt: '7', english: 'duck', vietnamese: 'con vịt', imageId: '', ipa: '/dʌk/', imageUrl: 'https://img.example/duck.png' }]);
   const original = [{ id: 'old', english: 'dog', ipa: '', vietnamese: 'con chó', imageUrl: '' }];
   assert.deepEqual(original, [{ id: 'old', english: 'dog', ipa: '', vietnamese: 'con chó', imageUrl: '' }]);
 });
